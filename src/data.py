@@ -23,3 +23,23 @@ def anonymous_cols(df):
 def clean_infinite(df):
     """Replace +inf / -inf with NaN so they are treated as missing values."""
     return df.replace([np.inf, -np.inf], np.nan)
+
+
+# ---------------------------------------------------------------- Assignment 2
+
+def add_features(df):
+    """Row-wise engineered features from the 5 market columns.
+
+    They only use values of the same minute, so they can be computed
+    for the test set too (even if its timestamps are hidden or shuffled).
+    """
+    eps = 1e-6
+    out = pd.DataFrame(index=df.index)
+    # order-flow imbalance: +1 = only buying, -1 = only selling
+    out['imbalance'] = (df['buy_qty'] - df['sell_qty']) / (df['buy_qty'] + df['sell_qty'] + eps)
+    # order-book imbalance: more quantity waiting to buy (bid) or to sell (ask)?
+    out['book_imbalance'] = (df['bid_qty'] - df['ask_qty']) / (df['bid_qty'] + df['ask_qty'] + eps)
+    # log(1 + x) of the heavy-tailed quantities (EDA: right-skewed)
+    for col in MARKET_COLS:
+        out[f'log_{col}'] = np.log1p(df[col])
+    return out.astype('float32')

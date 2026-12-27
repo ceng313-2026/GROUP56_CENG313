@@ -42,3 +42,42 @@ def linear_model():
 
 def ridge_model(alpha=1.0):
     return make_pipeline(StandardScaler(), Ridge(alpha=alpha))
+
+
+# ---------------------------------------------------------------- Assignment 2
+
+def time_folds(n):
+    """Three expanding time folds. The last one is the Assignment 1 split (80% / 20%)."""
+    borders = [(0.50, 0.65), (0.65, 0.80), (0.80, 1.00)]
+    return [(int(n * a), int(n * b)) for a, b in borders]
+
+
+def lgbm_model(**params):
+    """LightGBM regressor with cautious settings for very noisy data."""
+    from lightgbm import LGBMRegressor
+    settings = dict(n_estimators=1000, learning_rate=0.03, num_leaves=31,
+                    min_child_samples=500, subsample=0.7, subsample_freq=1,
+                    colsample_bytree=0.5, reg_lambda=5.0, random_state=42,
+                    n_jobs=-1, verbose=-1)
+    settings.update(params)
+    return LGBMRegressor(**settings)
+
+
+def fit_lgbm(X, y, stop_frac=0.15):
+    """Find the number of trees on the last part of the TRAINING rows, then refit on all of them.
+
+    The validation rows are never used here, so their score stays honest.
+    """
+    import lightgbm as lgb
+    cut = int(len(X) * (1 - stop_frac))
+    probe = lgbm_model()
+    probe.fit(X.iloc[:cut], y.iloc[:cut], eval_set=[(X.iloc[cut:], y.iloc[cut:])],
+              callbacks=[lgb.early_stopping(50, verbose=False)])
+    n_trees = max(probe.best_iteration_ or 1, 1)
+    return lgbm_model(n_estimators=n_trees).fit(X, y)
+
+
+def zscore(pred):
+    """Put predictions on one scale so that two models can be averaged."""
+    pred = np.asarray(pred, dtype='float64')
+    return (pred - pred.mean()) / (pred.std() + 1e-12)
